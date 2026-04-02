@@ -16,6 +16,11 @@
 
 #include "velox/benchmarks/filesystem/ReadBenchmark.h"
 
+DEFINE_bool(
+    io_uring,
+    false,
+    "Use io_uring for reads (Linux only, requires VELOX_ENABLE_IO_URING)");
+
 using namespace facebook::velox;
 
 // This benchmark measures the throughput of a Linux compatible FileSystem for

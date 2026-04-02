@@ -20,6 +20,9 @@
 #include <folly/system/HardwareConcurrency.h>
 #include "velox/common/base/Exceptions.h"
 #include "velox/common/file/File.h"
+#ifdef VELOX_HAS_IO_URING
+#include "velox/common/file/IoUringReadFile.h"
+#endif
 
 #include <cstdio>
 #include <filesystem>
@@ -85,6 +88,7 @@ class LocalFileSystem : public FileSystem {
       std::shared_ptr<const config::ConfigBase> config,
       const FileSystemOptions& options)
       : FileSystem(config),
+        ioBackend_(options.ioBackend),
         executor_(
             options.readAheadEnabled
                 ? std::make_unique<folly::CPUThreadPoolExecutor>(
@@ -117,8 +121,19 @@ class LocalFileSystem : public FileSystem {
   std::unique_ptr<ReadFile> openFileForRead(
       std::string_view path,
       const FileOptions& options) override {
+    auto filePath = extractPath(path);
+#ifdef VELOX_HAS_IO_URING
+    if (ioBackend_ == LocalIoBackend::kIoUring) {
+      return std::make_unique<IoUringReadFile>(filePath, 64, options.bufferIo);
+    }
+#endif
+    if (ioBackend_ == LocalIoBackend::kIoUring) {
+      VELOX_FAIL(
+          "io_uring backend requested but VELOX_ENABLE_IO_URING was not "
+          "enabled at build time");
+    }
     return std::make_unique<LocalReadFile>(
-        extractPath(path), executor_.get(), options.bufferIo);
+        filePath, executor_.get(), options.bufferIo);
   }
 
   std::unique_ptr<WriteFile> openFileForWrite(
@@ -251,6 +266,7 @@ class LocalFileSystem : public FileSystem {
   }
 
  private:
+  const LocalIoBackend ioBackend_{LocalIoBackend::kDefault};
   const std::unique_ptr<folly::CPUThreadPoolExecutor> executor_;
 };
 } // namespace

@@ -42,3 +42,16 @@ target_link_libraries(
     GTest::gtest
     GTest::gtest_main
 )
+
+if(VELOX_ENABLE_IO_URING)
+  add_executable(velox_io_uring_read_file_test IoUringReadFileTest.cpp)
+  add_test(velox_io_uring_read_file_test velox_io_uring_read_file_test)
+  target_link_libraries(
+    velox_io_uring_read_file_test
+    PRIVATE
+      velox_file
+      velox_test_util
+      GTest::gtest
+      GTest::gtest_main
+  )
+endif()

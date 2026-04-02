@@ -105,11 +105,23 @@ struct DirectoryOptions : FileOptions {
       "make-directory-config"};
 };
 
+/// Backend for local file I/O.
+enum class LocalIoBackend {
+  /// Standard preadv with optional thread-pool read-ahead.
+  kDefault,
+  /// Linux io_uring via liburing (requires VELOX_ENABLE_IO_URING build flag).
+  kIoUring,
+};
+
 struct FileSystemOptions {
   /// As for now, only local file system respects this option. It implements
   /// async read by using a background cpu executor. Some filesystem might has
   /// native async read-ahead support.
   bool readAheadEnabled{false};
+
+  /// Backend for local file reads. kIoUring requires Linux and
+  /// VELOX_ENABLE_IO_URING=ON at build time.
+  LocalIoBackend ioBackend{LocalIoBackend::kDefault};
 };
 
 /// An abstract FileSystem

@@ -120,6 +120,13 @@ void ReadBenchmark::initialize() {
     }
   }
 
+#ifdef VELOX_HAS_IO_URING
+  if (FLAGS_io_uring) {
+    ioUringFile_ = std::make_unique<IoUringReadFile>(
+        FLAGS_path, 64, !FLAGS_odirect);
+  }
+#endif
+
   if (fileSize_ <= FLAGS_measurement_size) {
     LOG(ERROR) << "File size " << fileSize_ << " is <= then --measurement_size "
                << FLAGS_measurement_size;

@@ -37,6 +37,13 @@ velox_link_libraries(
   PRIVATE velox_buffer velox_common_base fmt::fmt glog::glog
 )
 
+if(VELOX_ENABLE_IO_URING)
+  target_sources(velox_file PRIVATE IoUringReadFile.cpp)
+  velox_add_test_headers(velox_file IoUringReadFile.h)
+  target_compile_definitions(velox_file PUBLIC VELOX_HAS_IO_URING)
+  velox_link_libraries(velox_file PRIVATE liburing::liburing)
+endif()
+
 if(${VELOX_BUILD_TESTING} OR ${VELOX_BUILD_TEST_UTILS})
   add_subdirectory(tests)
 endif()

@@ -32,6 +32,9 @@
 #include "velox/common/file/File.h"
 #include "velox/common/file/FileSystems.h"
 #include "velox/common/time/Timer.h"
+#ifdef VELOX_HAS_IO_URING
+#include "velox/common/file/IoUringReadFile.h"
+#endif
 
 DECLARE_string(path);
 DECLARE_int64(file_size_gb);
@@ -44,10 +47,16 @@ DECLARE_int32(num_in_run);
 
 DECLARE_int32(measurement_size);
 DECLARE_string(config);
+DECLARE_bool(io_uring);
 
 namespace facebook::velox {
 
-enum class Mode { Pread = 0, Preadv = 1, Multiple = 2 };
+enum class Mode {
+  Pread = 0,
+  Preadv = 1,
+  Multiple = 2,
+  IoUring = 3,
+};
 
 // Struct to read data into. If we read contiguous and then copy to
 // non-contiguous buffers, we read to 'buffer' and copy to
@@ -221,6 +230,46 @@ class ReadBenchmark {
             }
             break;
           }
+          case Mode::IoUring: {
+#ifdef VELOX_HAS_IO_URING
+            label = "io_uring preadv";
+            if (parallel) {
+              executor_->add([offset,
+                              gap,
+                              size,
+                              rangeSize,
+                              this,
+                              capturedPromise = std::move(promise)]() {
+                auto& scratch = getScratch(rangeSize);
+                std::vector<folly::Range<char*>> ranges;
+                for (auto start = 0; start < rangeSize; start += size + gap) {
+                  ranges.push_back(
+                      folly::Range<char*>(scratch.buffer.data() + start, size));
+                  if (gap && start + gap < rangeSize) {
+                    ranges.push_back(folly::Range<char*>(nullptr, gap));
+                  }
+                }
+                ioUringFile_->preadv(offset, ranges);
+                capturedPromise->setValue(true);
+              });
+            } else {
+              std::vector<folly::Range<char*>> ranges;
+              for (auto start = 0; start < rangeSize; start += size + gap) {
+                ranges.push_back(folly::Range<char*>(
+                    globalScratch.buffer.data() + start, size));
+                if (gap && start + gap < rangeSize) {
+                  ranges.push_back(folly::Range<char*>(nullptr, gap));
+                }
+              }
+              ioUringFile_->preadv(offset, ranges);
+            }
+#else
+            VELOX_FAIL(
+                "io_uring mode requires VELOX_ENABLE_IO_URING=ON at build "
+                "time");
+#endif
+            break;
+          }
         }
       }
       if (parallel) {
@@ -254,6 +303,12 @@ class ReadBenchmark {
     randomReads(size, gap, count, repeats, Mode::Pread, true);
     randomReads(size, gap, count, repeats, Mode::Preadv, true);
     randomReads(size, gap, count, repeats, Mode::Multiple, true);
+#ifdef VELOX_HAS_IO_URING
+    if (FLAGS_io_uring) {
+      randomReads(size, gap, count, repeats, Mode::IoUring, false);
+      randomReads(size, gap, count, repeats, Mode::IoUring, true);
+    }
+#endif
   }
 
   void run();
@@ -266,6 +321,9 @@ class ReadBenchmark {
   int32_t fd_;
   std::unique_ptr<folly::IOThreadPoolExecutor> executor_;
   std::unique_ptr<ReadFile> readFile_;
+#ifdef VELOX_HAS_IO_URING
+  std::unique_ptr<IoUringReadFile> ioUringFile_;
+#endif
   folly::Random::DefaultGenerator rng_;
   int64_t fileSize_;
 

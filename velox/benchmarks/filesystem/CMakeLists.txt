@@ -26,3 +26,7 @@ target_link_libraries(
   velox_read_benchmark
   PRIVATE velox_read_benchmark_lib velox_hive_config velox_s3fs velox_hdfs velox_abfs velox_gcs
 )
+
+if(VELOX_ENABLE_IO_URING)
+  target_link_libraries(velox_read_benchmark_lib PRIVATE liburing::liburing)
+endif()
